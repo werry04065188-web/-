@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Casino Royale — Blackjack</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Cormorant+Garamond:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --gold: #c9a84c;
+    --gold-light: #e8cc7a;
+    --gold-dim: rgba(201,168,76,0.3);
+    --felt: #0a3d20;
+    --felt-dark: #051a0e;
+    --felt-mid: #0d4a27;
+    --card-bg: #fffdf5;
+    --red: #c0392b;
+    --black: #1a1a1a;
+    --win: #2ecc71;
+    --lose: #e74c3c;
+    --push: #f39c12;
+  }
+
+  body {
+    min-height: 100vh;
+    background: radial-gradient(ellipse 120% 100% at 50% 0%, var(--felt-mid) 0%, var(--felt) 40%, var(--felt-dark) 100%);
+    font-family: 'Cormorant Garamond', serif;
+    color: #fff;
+    overflow-x: hidden;
+    cursor: default;
+  }
+
+  /* Felt texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.03) 0px, rgba(0,0,0,0.03) 1px, transparent 1px, transparent 4px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.03) 0px, rgba(0,0,0,0.03) 1px, transparent 1px, transparent 4px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Vignette */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse 80% 80% at 50% 50%, transparent 40%, rgba(0,0,0,0.6) 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 16px 40px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  .casino-name {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(11px, 2vw, 14px);
+    letter-spacing: 8px;
+    color: var(--gold-dim);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(42px, 8vw, 72px);
+    font-weight: 900;
+    color: var(--gold);
+    letter-spacing: 10px;
+    text-shadow: 0 0 60px rgba(201,168,76,0.35), 0 2px 4px rgba(0,0,0,0.5);
+    line-height: 1;
+  }
+
+  .title-deco {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 8px;
+  }
+
+  .title-deco-line {
+    height: 1px;
+    width: 60px;
+    background: linear-gradient(90deg, transparent, var(--gold-dim), transparent);
+  }
+
+  .title-suits {
+    color: var(--gold-dim);
+    font-size: 14px;
+    letter-spacing: 6px;
+  }
+
+  /* ── TABLE ── */
+  .table {
+    width: 100%;
+    max-width: 580px;
+    background: rgba(0,0,0,0.35);
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 28px;
+    padding: 32px 36px;
+    box-shadow:
+      0 30px 80px rgba(0,0,0,0.7),
+      0 0 0 1px rgba(201,168,76,0.08),
+      inset 0 1px 0 rgba(201,168,76,0.15),
+      inset 0 -1px 0 rgba(0,0,0,0.3);
+    backdrop-filter: blur(8px);
+  }
+
+  /* ── STATS BAR ── */
+  .stats {
+    display: flex;
+    justify-content: space-between;
+    align-items: stretch;
+    margin-bottom: 28px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--gold-dim);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .stat {
+    flex: 1;
+    padding: 14px 16px;
+    text-align: center;
+  }
+
+  .stat + .stat {
+    border-left: 1px solid var(--gold-dim);
+  }
+
+  .stat-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: rgba(201,168,76,0.5);
+    margin-bottom: 4px;
+  }
+
+  .stat-value {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(18px, 4vw, 26px);
+    color: var(--gold);
+    font-weight: 700;
+  }
+
+  .stat-value.white { color: #fff; }
+
+  /* ── PLAY AREA ── */
+  .play-area {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .hand-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    min-height: 140px;
+    justify-content: center;
+  }
+
+  .hand-label {
+    font-size: 10px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: rgba(201,168,76,0.6);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .hand-total {
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 20px;
+    padding: 2px 10px;
+    font-size: 12px;
+    color: #fff;
+    font-family: 'Playfair Display', serif;
+    font-weight: 700;
+  }
+
+  .hand-total.bust { background: rgba(192,57,43,0.3); border-color: rgba(192,57,43,0.5); color: #e74c3c; }
+  .hand-total.bj { background: rgba(201,168,76,0.3); border-color: rgba(201,168,76,0.5); color: var(--gold); }
+
+  .cards {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* ── CARD ── */
+  .card {
+    width: 70px;
+    height: 105px;
+    border-radius: 10px;
+    position: relative;
+    box-shadow: 3px 5px 15px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.1);
+    animation: dealCard 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    flex-shrink: 0;
+  }
+
+  .card.face-up {
+    background: var(--card-bg);
+    border: 1px solid #d4c5a9;
+  }
+
+  .card.face-down {
+    background: linear-gradient(135deg, #1a2a3a 0%, #0d1a26 50%, #1a2a3a 100%);
+    border: 2px solid var(--gold);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .card.face-down::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border: 1px solid rgba(201,168,76,0.3);
+    border-radius: 6px;
+    background:
+      repeating-linear-gradient(45deg, rgba(201,168,76,0.03) 0px, rgba(201,168,76,0.03) 1px, transparent 1px, transparent 6px),
+      repeating-linear-gradient(-45deg, rgba(201,168,76,0.03) 0px, rgba(201,168,76,0.03) 1px, transparent 1px, transparent 6px);
+  }
+
+  .card.face-down .card-back-icon {
+    font-size: 22px;
+    color: rgba(201,168,76,0.4);
+    position: relative;
+    z-index: 1;
+  }
+
+  .card-corner {
+    position: absolute;
+    font-family: 'Playfair Display', serif;
+    font-weight: 800;
+    line-height: 1.1;
+    font-size: 13px;
+  }
+
+  .card-corner.top { top: 5px; left: 7px; }
+  .card-corner.bottom { bottom: 5px; right: 7px; transform: rotate(180deg); }
+
+  .card-suit-center {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 34px;
+    opacity: 0.1;
+  }
+
+  .red { color: var(--red); }
+  .black { color: var(--black); }
+
+  /* ── DIVIDER ── */
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(201,168,76,0.2), transparent);
+    margin: 4px 0;
+  }
+
+  /* ── RESULT BANNER ── */
+  .result-banner {
+    text-align: center;
+    padding: 16px 28px;
+    border-radius: 14px;
+    animation: resultPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .result-banner.win {
+    background: rgba(46,204,113,0.12);
+    border: 1px solid rgba(46,204,113,0.4);
+  }
+  .result-banner.lose {
+    background: rgba(231,76,60,0.12);
+    border: 1px solid rgba(231,76,60,0.4);
+  }
+  .result-banner.push {
+    background: rgba(243,156,18,0.12);
+    border: 1px solid rgba(243,156,18,0.4);
+  }
+
+  .result-text {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(20px, 4vw, 26px);
+    font-weight: 700;
+  }
+
+  .result-banner.win .result-text { color: var(--win); }
+  .result-banner.lose .result-text { color: var(--lose); }
+  .result-banner.push .result-text { color: var(--push); }
+
+  .result-sub {
+    font-size: 12px;
+    letter-spacing: 2px;
+    margin-top: 4px;
+    opacity: 0.7;
+  }
+
+  /* ── CHIP TRAY ── */
+  .chip-section { display: flex; flex-direction: column; gap: 14px; }
+
+  .chip-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: rgba(201,168,76,0.5);
+    text-align: center;
+  }
+
+  .chips {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .chip {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.15s ease;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  }
+
+  .chip::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 2px dashed rgba(255,255,255,0.25);
+  }
+
+  .chip::after {
+    content: '';
+    position: absolute;
+    top: 8px; left: 8px; right: 8px;
+    height: 40%;
+    background: rgba(255,255,255,0.15);
+    border-radius: 50% 50% 0 0;
+  }
+
+  .chip:hover:not(:disabled) { transform: translateY(-4px) scale(1.08); filter: brightness(1.2); }
+  .chip:active:not(:disabled) { transform: translateY(-1px) scale(1.02); }
+  .chip:disabled { opacity: 0.25; cursor: not-allowed; }
+
+  .chip-10  { background: radial-gradient(circle at 40% 35%, #e74c3c, #922b21); box-shadow: 0 4px 16px rgba(231,76,60,0.4); }
+  .chip-25  { background: radial-gradient(circle at 40% 35%, #27ae60, #1a7a44); box-shadow: 0 4px 16px rgba(39,174,96,0.4); }
+  .chip-50  { background: radial-gradient(circle at 40% 35%, #2980b9, #1a5276); box-shadow: 0 4px 16px rgba(41,128,185,0.4); }
+  .chip-100 { background: radial-gradient(circle at 40% 35%, #8e44ad, #5b2c6f); box-shadow: 0 4px 16px rgba(142,68,173,0.4); }
+  .chip-500 { background: radial-gradient(circle at 40% 35%, #c9a84c, #7d6427); box-shadow: 0 4px 16px rgba(201,168,76,0.4); }
+
+  .betting-actions {
+    display: flex;
+    gap: 10px;
+  }
+
+  /* ── BUTTONS ── */
+  .btn {
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    font-family: 'Playfair Display', serif;
+    letter-spacing: 1px;
+    transition: all 0.15s ease;
+    outline: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  .btn:hover:not(:disabled) { filter: brightness(1.15); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.4); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-ghost {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.7);
+    padding: 12px 18px;
+    font-size: 14px;
+    flex: 1;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--gold-light), var(--gold), #8a6820);
+    color: #1a0e00;
+    padding: 14px 24px;
+    font-size: 16px;
+    font-weight: 700;
+    flex: 2;
+    box-shadow: 0 4px 20px rgba(201,168,76,0.3);
+  }
+
+  .btn-action {
+    flex: 1;
+    padding: 16px 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .btn-action .btn-sub {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 10px;
+    letter-spacing: 1px;
+    opacity: 0.7;
+    font-weight: 400;
+  }
+
+  .btn-hit    { background: linear-gradient(135deg, #27ae60cc, #27ae6077); border: 1px solid rgba(39,174,96,0.5); }
+  .btn-stand  { background: linear-gradient(135deg, #e74c3ccc, #e74c3c77); border: 1px solid rgba(231,76,60,0.5); }
+  .btn-double { background: linear-gradient(135deg, #8e44adcc, #8e44ad77); border: 1px solid rgba(142,68,173,0.5); }
+
+  .btn-next {
+    background: linear-gradient(135deg, var(--gold-light), var(--gold), #8a6820);
+    color: #1a0e00;
+    padding: 16px;
+    font-size: 17px;
+    font-weight: 700;
+    width: 100%;
+    box-shadow: 0 4px 24px rgba(201,168,76,0.35);
+    letter-spacing: 3px;
+  }
+
+  .game-actions {
+    display: flex;
+    gap: 10px;
+  }
+
+  /* ── DEALER THINKING ── */
+  .dealer-thinking {
+    text-align: center;
+    color: var(--gold);
+    font-size: 13px;
+    letter-spacing: 3px;
+    animation: pulse 1.2s ease-in-out infinite;
+    padding: 12px;
+  }
+
+  /* ── FOOTER RULES ── */
+  .rules {
+    margin-top: 24px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .rule-pill {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--gold-dim);
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: rgba(201,168,76,0.5);
+  }
+
+  /* ── STREAK INDICATOR ── */
+  .streak {
+    display: flex;
+    gap: 4px;
+    justify-content: center;
+    min-height: 16px;
+  }
+
+  .streak-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .streak-dot.win { background: var(--win); box-shadow: 0 0 6px rgba(46,204,113,0.6); }
+  .streak-dot.lose { background: var(--lose); box-shadow: 0 0 6px rgba(231,76,60,0.6); }
+  .streak-dot.push { background: var(--push); box-shadow: 0 0 6px rgba(243,156,18,0.6); }
+
+  /* ── ANIMATIONS ── */
+  @keyframes dealCard {
+    from { opacity: 0; transform: translateY(-40px) rotate(-5deg) scale(0.85); }
+    to { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+  }
+
+  @keyframes resultPop {
+    from { transform: scale(0.7); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in { animation: fadeIn 0.4s ease both; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 480px) {
+    .table { padding: 22px 18px; border-radius: 20px; }
+    .card { width: 58px; height: 88px; }
+    .card-corner { font-size: 11px; }
+    .card-suit-center { font-size: 26px; }
+    .chips { gap: 8px; }
+    .chip { width: 50px; height: 50px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="casino-name">Casino Royale</div>
+    <h1>♠ BLACKJACK</h1>
+    <div class="title-deco">
+      <div class="title-deco-line"></div>
+      <div class="title-suits">♠ ♥ ♦ ♣</div>
+      <div class="title-deco-line"></div>
+    </div>
+  </header>
+
+  <div class="table">
+    <!-- Stats -->
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">잔액</div>
+        <div class="stat-value" id="balance-display">₩1,000</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">베팅</div>
+        <div class="stat-value white" id="bet-display">₩0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">판수</div>
+        <div class="stat-value white" id="round-display">0</div>
+      </div>
+    </div>
+
+    <!-- Streak -->
+    <div class="streak" id="streak" style="margin-bottom:20px;"></div>
+
+    <!-- Play Area -->
+    <div class="play-area" id="play-area">
+
+      <!-- Dealer hand -->
+      <div class="hand-section" id="dealer-section" style="display:none;">
+        <div class="hand-label">
+          딜러
+          <span class="hand-total" id="dealer-total"></span>
+        </div>
+        <div class="cards" id="dealer-cards"></div>
+      </div>
+
+      <div class="divider" id="divider" style="display:none;"></div>
+
+      <!-- Result banner -->
+      <div id="result-banner" style="display:none;"></div>
+
+      <!-- Player hand -->
+      <div class="hand-section" id="player-section" style="display:none;">
+        <div class="cards" id="player-cards"></div>
+        <div class="hand-label">
+          플레이어
+          <span class="hand-total" id="player-total"></span>
+        </div>
+      </div>
+
+      <!-- Dealer thinking -->
+      <div class="dealer-thinking" id="dealer-thinking" style="display:none;">딜러 카드 오픈 중 ...</div>
+
+      <!-- Game action buttons -->
+      <div class="game-actions" id="game-actions" style="display:none;">
+        <button class="btn btn-action btn-hit" id="btn-hit" onclick="hit()">
+          히트
+          <span class="btn-sub">카드 받기</span>
+        </button>
+        <button class="btn btn-action btn-stand" id="btn-stand" onclick="stand()">
+          스탠드
+          <span class="btn-sub">패스</span>
+        </button>
+        <button class="btn btn-action btn-double" id="btn-double" onclick="doubleDown()">
+          더블
+          <span class="btn-sub" id="double-sub">₩0</span>
+        </button>
+      </div>
+
+      <!-- Next round button -->
+      <button class="btn btn-next" id="btn-next" style="display:none;" onclick="newRound()">다음 라운드 ▶</button>
+
+      <!-- Chip tray -->
+      <div class="chip-section" id="chip-section">
+        <div class="chip-label">칩을 선택하세요</div>
+        <div class="chips">
+          <button class="chip chip-10"  onclick="addChip(10)"  id="chip-10">10</button>
+          <button class="chip chip-25"  onclick="addChip(25)"  id="chip-25">25</button>
+          <button class="chip chip-50"  onclick="addChip(50)"  id="chip-50">50</button>
+          <button class="chip chip-100" onclick="addChip(100)" id="chip-100">100</button>
+          <button class="chip chip-500" onclick="addChip(500)" id="chip-500">500</button>
+        </div>
+        <div class="betting-actions">
+          <button class="btn btn-ghost" id="btn-clear" onclick="clearBet()">초기화</button>
+          <button class="btn btn-primary" id="btn-deal" onclick="deal()">딜 ▶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="rules">
+    <div class="rule-pill">블랙잭 1.5배 지급</div>
+    <div class="rule-pill">딜러 17 이상 스탠드</div>
+    <div class="rule-pill">버스트 21 초과</div>
+    <div class="rule-pill">더블다운 가능</div>
+  </div>
+</div>
+
+<script>
+// ── GAME STATE ──
+const SUITS = ['♠','♥','♦','♣'];
+const VALUES = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+
+let state = {
+  deck: [],
+  playerHand: [],
+  dealerHand: [],
+  balance: 1000,
+  bet: 0,
+  phase: 'betting', // betting | playing | dealer | result
+  rounds: 0,
+  streak: [],
+  dealerRevealed: false,
+};
+
+function createDeck() {
+  const deck = [];
+  for (const suit of SUITS)
+    for (const val of VALUES)
+      deck.push({ suit, val });
+  return deck.sort(() => Math.random() - 0.5);
+}
+
+function cardNum(card) {
+  if (['J','Q','K'].includes(card.val)) return 10;
+  if (card.val === 'A') return 11;
+  return parseInt(card.val);
+}
+
+function total(hand) {
+  let t = 0, aces = 0;
+  for (const c of hand) { t += cardNum(c); if (c.val === 'A') aces++; }
+  while (t > 21 && aces--) t -= 10;
+  return t;
+}
+
+function isBlackjack(hand) { return hand.length === 2 && total(hand) === 21; }
+function isRed(card) { return card.suit === '♥' || card.suit === '♦'; }
+
+// ── CHIP ACTIONS ──
+function addChip(val) {
+  if (state.phase !== 'betting') return;
+  if (val > state.balance) return;
+  state.balance -= val;
+  state.bet += val;
+  render();
+}
+
+function clearBet() {
+  if (state.phase !== 'betting') return;
+  state.balance += state.bet;
+  state.bet = 0;
+  render();
+}
+
+// ── DEAL ──
+function deal() {
+  if (state.bet === 0 || state.phase !== 'betting') return;
+  state.deck = createDeck();
+  state.playerHand = [state.deck.pop(), state.deck.pop()];
+  state.dealerHand = [state.deck.pop(), state.deck.pop()];
+  state.phase = 'playing';
+  state.dealerRevealed = false;
+  render();
+
+  const pTotal = total(state.playerHand);
+  if (isBlackjack(state.playerHand)) {
+    setTimeout(() => runDealer(true), 700);
+  }
+}
+
+// ── HIT ──
+function hit() {
+  if (state.phase !== 'playing') return;
+  const card = state.deck.pop();
+  state.playerHand.push(card);
+  render();
+  const t = total(state.playerHand);
+  if (t >= 21) {
+    setTimeout(() => runDealer(false), 500);
+  }
+}
+
+// ── STAND ──
+function stand() {
+  if (state.phase !== 'playing') return;
+  runDealer(false);
+}
+
+// ── DOUBLE DOWN ──
+function doubleDown() {
+  if (state.phase !== 'playing') return;
+  if (state.balance < state.bet) return;
+  if (state.playerHand.length > 2) return;
+  state.balance -= state.bet;
+  state.bet *= 2;
+  const card = state.deck.pop();
+  state.playerHand.push(card);
+  render();
+  setTimeout(() => runDealer(false), 500);
+}
+
+// ── DEALER AI ──
+function runDealer(playerBJ) {
+  state.phase = 'dealer';
+  state.dealerRevealed = true;
+  render();
+  playDealer(playerBJ);
+}
+
+function playDealer(playerBJ) {
+  const dt = total(state.dealerHand);
+  const pt = total(state.playerHand);
+  if (pt > 21) { endRound(playerBJ); return; }
+  if (dt < 17) {
+    setTimeout(() => {
+      state.dealerHand.push(state.deck.pop());
+      render();
+      playDealer(playerBJ);
+    }, 600);
+  } else {
+    setTimeout(() => endRound(playerBJ), 300);
+  }
+}
+
+// ── END ROUND ──
+function endRound(playerBJ) {
+  state.phase = 'result';
+  state.rounds++;
+  const pt = total(state.playerHand);
+  const dt = total(state.dealerHand);
+  let res, msg, sub;
+
+  if (pt > 21) {
+    res = 'lose'; msg = '버스트! 졌습니다'; sub = `₩${state.bet} 손실`;
+  } else if (playerBJ && isBlackjack(state.playerHand)) {
+    if (isBlackjack(state.dealerHand)) {
+      res = 'push'; msg = '블랙잭 무승부 🤝'; sub = '베팅액 반환';
+      state.balance += state.bet;
+    } else {
+      res = 'win'; msg = '블랙잭! 🎰'; sub = `₩${Math.floor(state.bet * 1.5)} 추가 지급`;
+      state.balance += Math.floor(state.bet * 2.5);
+    }
+  } else if (dt > 21 || pt > dt) {
+    res = 'win'; msg = '승리! 🎉'; sub = `₩${state.bet} 획득`;
+    state.balance += state.bet * 2;
+  } else if (pt === dt) {
+    res = 'push'; msg = '무승부 🤝'; sub = '베팅액 반환';
+    state.balance += state.bet;
+  } else {
+    res = 'lose'; msg = '패배... 😞'; sub = `₩${state.bet} 손실`;
+  }
+
+  state.streak.push(res);
+  if (state.streak.length > 10) state.streak.shift();
+
+  if (state.balance === 0) {
+    msg = '파산! 게임 오버'; sub = '잔액 초기화 후 재시작';
+  }
+
+  renderResult(res, msg, sub);
+  render();
+}
+
+// ── NEW ROUND ──
+function newRound() {
+  if (state.balance === 0) state.balance = 1000;
+  state.playerHand = [];
+  state.dealerHand = [];
+  state.bet = 0;
+  state.phase = 'betting';
+  state.dealerRevealed = false;
+  render();
+}
+
+// ── RENDER CARD ──
+function renderCard(card, faceDown = false, delay = 0) {
+  const div = document.createElement('div');
+  div.className = `card ${faceDown ? 'face-down' : 'face-up'}`;
+  div.style.animationDelay = delay + 's';
+
+  if (faceDown) {
+    div.innerHTML = `<span class="card-back-icon">✦</span>`;
+  } else {
+    const colorClass = isRed(card) ? 'red' : 'black';
+    div.innerHTML = `
+      <div class="card-corner top ${colorClass}">${card.val}<br>${card.suit}</div>
+      <div class="card-suit-center ${colorClass}">${card.suit}</div>
+      <div class="card-corner bottom ${colorClass}">${card.val}<br>${card.suit}</div>
+    `;
+  }
+  return div;
+}
+
+// ── RENDER RESULT ──
+function renderResult(res, msg, sub) {
+  const banner = document.getElementById('result-banner');
+  banner.className = `result-banner ${res}`;
+  banner.innerHTML = `
+    <div class="result-text">${msg}</div>
+    <div class="result-sub">${sub}</div>
+  `;
+  banner.style.display = 'block';
+}
+
+// ── MAIN RENDER ──
+function render() {
+  // Stats
+  document.getElementById('balance-display').textContent = `₩${state.balance.toLocaleString()}`;
+  document.getElementById('bet-display').textContent = `₩${state.bet.toLocaleString()}`;
+  document.getElementById('round-display').textContent = state.rounds;
+
+  // Streak
+  const streakEl = document.getElementById('streak');
+  streakEl.innerHTML = state.streak.map(r => `<div class="streak-dot ${r}"></div>`).join('');
+
+  // Chip section
+  const chipSection = document.getElementById('chip-section');
+  chipSection.style.display = state.phase === 'betting' ? 'flex' : 'none';
+
+  // Chips enabled/disabled
+  [10,25,50,100,500].forEach(v => {
+    const c = document.getElementById('chip-'+v);
+    c.disabled = v > state.balance || state.phase !== 'betting';
+  });
+
+  // Deal button state
+  document.getElementById('btn-deal').disabled = state.bet === 0;
+  document.getElementById('btn-clear').disabled = state.bet === 0;
+
+  const isBetting = state.phase === 'betting';
+
+  // Dealer section
+  const dealerSection = document.getElementById('dealer-section');
+  const dealerCards = document.getElementById('dealer-cards');
+  const dealerTotalEl = document.getElementById('dealer-total');
+
+  if (!isBetting && state.dealerHand.length > 0) {
+    dealerSection.style.display = 'flex';
+    dealerCards.innerHTML = '';
+    state.dealerHand.forEach((card, i) => {
+      const faceDown = i === 0 && !state.dealerRevealed;
+      dealerCards.appendChild(renderCard(card, faceDown, i * 0.08));
+    });
+    const dt = state.dealerRevealed ? total(state.dealerHand) : cardNum(state.dealerHand[1]);
+    dealerTotalEl.textContent = dt;
+    dealerTotalEl.className = 'hand-total' + (dt > 21 ? ' bust' : (isBlackjack(state.dealerHand) && state.dealerRevealed ? ' bj' : ''));
+  } else {
+    dealerSection.style.display = 'none';
+  }
+
+  // Divider
+  document.getElementById('divider').style.display = !isBetting ? 'block' : 'none';
+
+  // Player section
+  const playerSection = document.getElementById('player-section');
+  const playerCards = document.getElementById('player-cards');
+  const playerTotalEl = document.getElementById('player-total');
+
+  if (!isBetting && state.playerHand.length > 0) {
+    playerSection.style.display = 'flex';
+    playerCards.innerHTML = '';
+    state.playerHand.forEach((card, i) => {
+      playerCards.appendChild(renderCard(card, false, i * 0.08));
+    });
+    const pt = total(state.playerHand);
+    playerTotalEl.textContent = pt;
+    playerTotalEl.className = 'hand-total' + (pt > 21 ? ' bust' : (isBlackjack(state.playerHand) ? ' bj' : ''));
+  } else {
+    playerSection.style.display = 'none';
+  }
+
+  // Result banner
+  if (state.phase !== 'result') {
+    document.getElementById('result-banner').style.display = 'none';
+  }
+
+  // Dealer thinking
+  document.getElementById('dealer-thinking').style.display = state.phase === 'dealer' ? 'block' : 'none';
+
+  // Game action buttons
+  const gameActions = document.getElementById('game-actions');
+  gameActions.style.display = state.phase === 'playing' ? 'flex' : 'none';
+  if (state.phase === 'playing') {
+    document.getElementById('btn-double').disabled = state.balance < state.bet || state.playerHand.length > 2;
+    document.getElementById('double-sub').textContent = `₩${state.bet}`;
+  }
+
+  // Next round button
+  const btnNext = document.getElementById('btn-next');
+  btnNext.style.display = state.phase === 'result' ? 'block' : 'none';
+  if (state.phase === 'result') {
+    btnNext.textContent = state.balance === 0 ? '🔄 재시작 (₩1,000 지급)' : '다음 라운드 ▶';
+  }
+}
+
+// Init
+render();
+</script>
+</body>
+</html>
